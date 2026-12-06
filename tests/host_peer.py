@@ -10,7 +10,7 @@ server.listen(1)
 server.settimeout(12)
 try:
     client, _ = server.accept()
-except socket.timeout:
+except TimeoutError:
     sys.exit(1)
 client.close()
 server.close()

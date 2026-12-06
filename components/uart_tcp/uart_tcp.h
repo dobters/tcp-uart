@@ -28,27 +28,19 @@ namespace uart_tcp {
 // With protocol modbus and role server, this id is also a UART. A local
 // modbus_controller writes here. One frame is on the pins at a time, local
 // first.
-class UartTcp : public Component,
-                public uart::UARTDevice,
-                public uart::UARTComponent {
-public:
+class UartTcp : public Component, public uart::UARTDevice, public uart::UARTComponent {
+ public:
   void set_host(const char *host) { this->host_ = StringRef(host); }
   void set_port(uint16_t port) { this->port_ = port; }
   void set_tap_port(uint16_t port) { this->tap_port_ = port; }
-  void set_reconnect_interval(uint32_t ms) {
-    this->reconnect_interval_ms_ = ms;
-  }
+  void set_reconnect_interval(uint32_t ms) { this->reconnect_interval_ms_ = ms; }
   void set_response_timeout(uint32_t ms) { this->response_timeout_ms_ = ms; }
   void set_timeout(uint32_t ms) { this->timeout_ms_ = ms; }
   void set_server(bool server) { this->server_ = server; }
   void set_modbus(bool modbus) { this->modbus_ = modbus; }
-  void set_connected_sensor(binary_sensor::BinarySensor *sensor) {
-    this->connected_sensor_ = sensor;
-  }
+  void set_connected_sensor(binary_sensor::BinarySensor *sensor) { this->connected_sensor_ = sensor; }
   void set_drop_sensor(sensor::Sensor *sensor) { this->drop_sensor_ = sensor; }
-  void set_address_sensor(text_sensor::TextSensor *sensor) {
-    this->address_sensor_ = sensor;
-  }
+  void set_address_sensor(text_sensor::TextSensor *sensor) { this->address_sensor_ = sensor; }
   void add_allowed(const char *host);
 
   void setup() override;
@@ -67,7 +59,7 @@ public:
   void load_settings(bool dump_config) override {}
 #endif
 
-protected:
+ protected:
   void check_logger_conflict() override {}
   void close_sock_();
   void close_listen_();
@@ -82,8 +74,7 @@ protected:
   void pump_raw_();
   void pump_modbus_();
   void write_rtu_(const uint8_t *pdu, size_t pdu_len, uint8_t unit);
-  void send_mbap_(uint16_t txn, uint8_t unit, const uint8_t *pdu,
-                  size_t pdu_len);
+  void send_mbap_(uint16_t txn, uint8_t unit, const uint8_t *pdu, size_t pdu_len);
   void send_gateway_fail_(uint16_t txn, uint8_t unit, uint8_t function);
   bool take_mbap_(uint8_t *pdu, size_t *pdu_len, uint8_t *unit, uint16_t *txn);
   bool take_rtu_(uint8_t *pdu, size_t *pdu_len, uint8_t *unit);
@@ -171,5 +162,5 @@ protected:
   std::vector<uint32_t> allowed_;
 };
 
-} // namespace uart_tcp
-} // namespace esphome
+}  // namespace uart_tcp
+}  // namespace esphome

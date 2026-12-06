@@ -9,8 +9,6 @@ Bytes are copied unchanged. Set `protocol: modbus` when the other end speaks Mod
 
 For ESPHome 2026.10 or newer.
 
-[Deutsche Fassung](README.de.md)
-
 ```yaml
 external_components:
   - source: github://Bascht74/esphome-tcp-uart

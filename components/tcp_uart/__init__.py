@@ -1,3 +1,5 @@
+from typing import Any
+
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import binary_sensor, sensor, socket, text_sensor, uart
@@ -36,7 +38,9 @@ def _validate(config: ConfigType) -> ConfigType:
     if config[CONF_ROLE] == "client" and CONF_HOST not in config:
         raise cv.Invalid("host is required when role is client", path=[CONF_HOST])
     if config[CONF_ROLE] == "client" and CONF_ALLOWED_HOSTS in config:
-        raise cv.Invalid("allowed_hosts is only used when role is server", path=[CONF_ALLOWED_HOSTS])
+        raise cv.Invalid(
+            "allowed_hosts is only used when role is server", path=[CONF_ALLOWED_HOSTS]
+        )
     if config[CONF_ROLE] == "server":
         socket.consume_sockets(1, "tcp_uart", socket.SocketType.TCP_LISTEN)(config)
         socket.consume_sockets(1, "tcp_uart")(config)
@@ -57,7 +61,9 @@ ITEM_SCHEMA = cv.All(
             cv.Optional(CONF_DATA_BITS, default=8): cv.int_range(min=5, max=8),
             cv.Optional(CONF_PARITY, default="NONE"): cv.enum(uart.UART_PARITY_OPTIONS, upper=True),
             cv.Optional(CONF_STOP_BITS, default=1): cv.one_of(1, 2, int=True),
-            cv.Optional(CONF_RECONNECT_INTERVAL, default="5s"): cv.positive_time_period_milliseconds,
+            cv.Optional(
+                CONF_RECONNECT_INTERVAL, default="5s"
+            ): cv.positive_time_period_milliseconds,
             cv.Optional(CONF_TIMEOUT, default="0s"): cv.positive_time_period_milliseconds,
             cv.Optional(CONF_ALLOWED_HOSTS): cv.ensure_list(cv.string),
             cv.Optional(CONF_CONNECTED): binary_sensor.binary_sensor_schema(
@@ -82,7 +88,7 @@ ITEM_SCHEMA = cv.All(
 CONFIG_SCHEMA = cv.All(cv.require_esphome_version(2026, 10, 0), ITEM_SCHEMA)
 
 
-async def to_code(config: ConfigType) -> None:
+async def to_code(config: dict[str, Any]) -> None:
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     cg.add(var.set_server(config[CONF_ROLE] == "server"))
