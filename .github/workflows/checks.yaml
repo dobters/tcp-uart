@@ -1,0 +1,58 @@
+name: Shared Checks
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Lint, types, configuration and host tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9
+        with:
+          version: "0.13.9"
+          python-version: "3.13"
+      - uses: extractions/setup-just@v4
+      - name: Install locked development environment
+        run: uv sync --locked
+      - name: Check the project
+        run: just check
+
+  firmware:
+    name: ${{ matrix.platform }} firmware
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - platform: ESP32
+            config: tests/compile.yaml
+            database: tests/.esphome/build/compile-both/build/compile_commands.json
+          - platform: ESP8266
+            config: tests/compile-esp8266.yaml
+            database: tests/.esphome/build/compile-both-esp8266/.pioenvs/compile-both-esp8266/compile_commands.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9
+        with:
+          version: "0.13.9"
+          python-version: "3.13"
+      - name: Install locked development environment
+        run: uv sync --locked
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            ~/.espressif
+          key: esphome-${{ runner.os }}-${{ matrix.platform }}-${{ hashFiles('uv.lock') }}
+      - name: Compile firmware
+        env:
+          CONFIG: ${{ matrix.config }}
+        run: uv run --locked esphome compile "$CONFIG"
+      - name: Analyze firmware C++
+        env:
+          DATABASE: ${{ matrix.database }}
+        run: uv run --locked python scripts/tidy_firmware.py "$DATABASE"

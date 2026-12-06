@@ -1,0 +1,13 @@
+extends: default
+
+ignore: |
+  .venv/
+  .ruff_cache/
+  .esphome/
+  build/
+
+rules:
+  document-start: disable
+  line-length: disable
+  truthy:
+    allowed-values: ["true", "false", "on"]

@@ -1,3 +1,5 @@
+from typing import Any
+
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import binary_sensor, sensor, socket, text_sensor, uart
@@ -38,7 +40,9 @@ def _validate(config: ConfigType) -> ConfigType:
     if config[CONF_ROLE] == "client" and CONF_HOST not in config:
         raise cv.Invalid("host is required when role is client", path=[CONF_HOST])
     if config[CONF_ROLE] == "client" and CONF_ALLOWED_HOSTS in config:
-        raise cv.Invalid("allowed_hosts is only used when role is server", path=[CONF_ALLOWED_HOSTS])
+        raise cv.Invalid(
+            "allowed_hosts is only used when role is server", path=[CONF_ALLOWED_HOSTS]
+        )
     if config[CONF_ROLE] != "server" and CONF_TAP_PORT in config:
         raise cv.Invalid("tap_port is only used when role is server", path=[CONF_TAP_PORT])
     if config[CONF_ROLE] == "server":
@@ -64,8 +68,12 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_ROLE, default="server"): cv.one_of("client", "server", lower=True),
             cv.Optional(CONF_PROTOCOL, default="raw"): cv.one_of("raw", "modbus", lower=True),
             cv.Optional(CONF_HOST): cv.string,
-            cv.Optional(CONF_RECONNECT_INTERVAL, default="5s"): cv.positive_time_period_milliseconds,
-            cv.Optional(CONF_RESPONSE_TIMEOUT, default="300ms"): cv.positive_time_period_milliseconds,
+            cv.Optional(
+                CONF_RECONNECT_INTERVAL, default="5s"
+            ): cv.positive_time_period_milliseconds,
+            cv.Optional(
+                CONF_RESPONSE_TIMEOUT, default="300ms"
+            ): cv.positive_time_period_milliseconds,
             cv.Optional(CONF_TIMEOUT, default="0s"): cv.positive_time_period_milliseconds,
             cv.Optional(CONF_TAP_PORT): cv.port,
             cv.Optional(CONF_ALLOWED_HOSTS): cv.ensure_list(cv.string),
@@ -90,7 +98,7 @@ CONFIG_SCHEMA = cv.All(
 )
 
 
-async def to_code(config: ConfigType) -> None:
+async def to_code(config: dict[str, Any]) -> None:
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     await uart.register_uart_device(var, config)

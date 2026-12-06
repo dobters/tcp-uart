@@ -1,0 +1,29 @@
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: Ruff lint
+        entry: uv run --locked ruff check
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: Ruff format check
+        entry: uv run --locked ruff format --check
+        language: system
+        types: [python]
+      - id: ty
+        name: Python type check
+        entry: just typecheck
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: yamllint
+        name: YAML lint
+        entry: uv run --locked yamllint
+        language: system
+        types: [yaml]
+      - id: clang-format
+        name: C++ format check
+        entry: uv run --locked clang-format --dry-run --Werror
+        language: system
+        files: '\.(cpp|h)$'

@@ -22,8 +22,7 @@ static const char *const TAG = "tcp_uart";
 
 static uint32_t loop_time() { return App.get_loop_component_start_time(); }
 
-static void append_buf(uint8_t *buf, size_t *len, size_t cap, const uint8_t *src,
-                size_t n) {
+static void append_buf(uint8_t *buf, size_t *len, size_t cap, const uint8_t *src, size_t n) {
   if (*len >= cap || n == 0) {
     return;
   }
@@ -205,11 +204,9 @@ void TcpUart::try_resolve_() {
     return;
   }
   struct sockaddr_storage literal;
-  if (socket::set_sockaddr(reinterpret_cast<struct sockaddr *>(&literal),
-                           sizeof(literal), this->host_.c_str(),
+  if (socket::set_sockaddr(reinterpret_cast<struct sockaddr *>(&literal), sizeof(literal), this->host_.c_str(),
                            this->port_) != 0) {
-    snprintf(this->resolved_ip_, sizeof(this->resolved_ip_), "%s",
-             this->host_.c_str());
+    snprintf(this->resolved_ip_, sizeof(this->resolved_ip_), "%s", this->host_.c_str());
     this->have_addr_.store(true);
     return;
   }
@@ -237,8 +234,7 @@ void TcpUart::try_resolve_() {
   hints.ai_family = AF_INET;
   hints.ai_socktype = SOCK_STREAM;
   struct addrinfo *res = nullptr;
-  if (getaddrinfo(this->host_.c_str(), nullptr, &hints, &res) == 0 &&
-      res != nullptr) {
+  if (getaddrinfo(this->host_.c_str(), nullptr, &hints, &res) == 0 && res != nullptr) {
     char buf[INET_ADDRSTRLEN];
     auto *in = reinterpret_cast<struct sockaddr_in *>(res->ai_addr);
     if (inet_ntop(AF_INET, &in->sin_addr, buf, sizeof(buf)) != nullptr) {
@@ -287,8 +283,7 @@ void TcpUart::try_connect_() {
   }
   struct sockaddr_storage dest;
   socklen_t dest_len =
-      socket::set_sockaddr(reinterpret_cast<struct sockaddr *>(&dest),
-                           sizeof(dest), this->resolved_ip_, this->port_);
+      socket::set_sockaddr(reinterpret_cast<struct sockaddr *>(&dest), sizeof(dest), this->resolved_ip_, this->port_);
   if (dest_len == 0) {
     this->note_attempt_();
     return;
@@ -299,8 +294,7 @@ void TcpUart::try_connect_() {
     return;
   }
   this->apply_socket_options_(this->sock_.get());
-  int rc = this->sock_->connect(reinterpret_cast<struct sockaddr *>(&dest),
-                                dest_len);
+  int rc = this->sock_->connect(reinterpret_cast<struct sockaddr *>(&dest), dest_len);
   if (rc == 0 || errno == EINPROGRESS) {
     this->connecting_ = rc != 0;
     this->set_link_up_(rc == 0);
@@ -323,11 +317,9 @@ void TcpUart::try_listen_() {
   this->listen_->setsockopt(SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
   this->listen_->setblocking(false);
   struct sockaddr_storage local;
-  socklen_t local_len = socket::set_sockaddr_any(
-      reinterpret_cast<struct sockaddr *>(&local), sizeof(local), this->port_);
-  if (local_len == 0 ||
-      this->listen_->bind(reinterpret_cast<struct sockaddr *>(&local),
-                          local_len) != 0 ||
+  socklen_t local_len =
+      socket::set_sockaddr_any(reinterpret_cast<struct sockaddr *>(&local), sizeof(local), this->port_);
+  if (local_len == 0 || this->listen_->bind(reinterpret_cast<struct sockaddr *>(&local), local_len) != 0 ||
       this->listen_->listen(1) != 0) {
     ESP_LOGW(TAG, "Listen on %u failed", this->port_);
     this->listen_.reset();
@@ -343,8 +335,7 @@ void TcpUart::accept_client_() {
   }
   struct sockaddr_storage peer;
   socklen_t peer_len = sizeof(peer);
-  auto client = this->listen_->accept(
-      reinterpret_cast<struct sockaddr *>(&peer), &peer_len);
+  auto client = this->listen_->accept(reinterpret_cast<struct sockaddr *>(&peer), &peer_len);
   if (client == nullptr) {
     return;
   }
@@ -395,8 +386,7 @@ void TcpUart::read_socket_() {
   this->rx_pending_ = static_cast<size_t>(count) == sizeof(tmp);
   if (count > 0 && this->modbus_) {
     this->note_io_();
-    append_buf(this->tcp_buf_, &this->tcp_len_, sizeof(this->tcp_buf_), tmp,
-               static_cast<size_t>(count));
+    append_buf(this->tcp_buf_, &this->tcp_len_, sizeof(this->tcp_buf_), tmp, static_cast<size_t>(count));
     this->extract_frames_();
     return;
   }
@@ -460,16 +450,14 @@ void TcpUart::check_idle_() {
 
 void TcpUart::add_allowed(const char *host) {
   struct sockaddr_storage addr;
-  if (socket::set_sockaddr(reinterpret_cast<struct sockaddr *>(&addr),
-                           sizeof(addr), host, 0) == 0) {
+  if (socket::set_sockaddr(reinterpret_cast<struct sockaddr *>(&addr), sizeof(addr), host, 0) == 0) {
     ESP_LOGW(TAG, "Ignored allowed host %s", host);
     return;
   }
   if (addr.ss_family != AF_INET) {
     return;
   }
-  this->allowed_.push_back(
-      reinterpret_cast<struct sockaddr_in *>(&addr)->sin_addr.s_addr);
+  this->allowed_.push_back(reinterpret_cast<struct sockaddr_in *>(&addr)->sin_addr.s_addr);
 }
 
 bool TcpUart::peer_allowed_(const struct sockaddr *addr) {
@@ -479,8 +467,7 @@ bool TcpUart::peer_allowed_(const struct sockaddr *addr) {
   if (addr == nullptr || addr->sa_family != AF_INET) {
     return false;
   }
-  uint32_t ip =
-      reinterpret_cast<const struct sockaddr_in *>(addr)->sin_addr.s_addr;
+  uint32_t ip = reinterpret_cast<const struct sockaddr_in *>(addr)->sin_addr.s_addr;
   for (uint32_t allowed : this->allowed_) {
     if (allowed == ip) {
       return true;
@@ -575,8 +562,7 @@ void TcpUart::send_rtu_frame_() {
   uint8_t unit = this->tx_[0];
   uint16_t txn = this->last_request_txn_;
   if (!this->server_) {
-    this->txn_ =
-        this->txn_ == 0xFFFF ? 1 : static_cast<uint16_t>(this->txn_ + 1);
+    this->txn_ = this->txn_ == 0xFFFF ? 1 : static_cast<uint16_t>(this->txn_ + 1);
     txn = this->txn_;
   }
   uint16_t length = pdu_len + 1;
@@ -602,8 +588,7 @@ void TcpUart::write_array(const uint8_t *data, size_t len) {
     append_buf(this->tx_, &this->tx_len_, sizeof(this->tx_), data, len);
     if (before == 0 && this->tx_len_ >= 4) {
       uint16_t crc = crc16(this->tx_, this->tx_len_ - 2);
-      uint16_t got = this->tx_[this->tx_len_ - 2] |
-                     (static_cast<uint16_t>(this->tx_[this->tx_len_ - 1]) << 8);
+      uint16_t got = this->tx_[this->tx_len_ - 2] | (static_cast<uint16_t>(this->tx_[this->tx_len_ - 1]) << 8);
       if (crc == got) {
         this->send_rtu_frame_();
       }
@@ -641,5 +626,5 @@ uart::UARTFlushResult TcpUart::flush() {
   return uart::UARTFlushResult::UART_FLUSH_RESULT_ASSUMED_SUCCESS;
 }
 
-} // namespace tcp_uart
-} // namespace esphome
+}  // namespace tcp_uart
+}  // namespace esphome

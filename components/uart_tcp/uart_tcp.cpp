@@ -23,8 +23,7 @@ static const char *const TAG = "uart_tcp";
 
 static uint32_t loop_time() { return App.get_loop_component_start_time(); }
 
-static void append_buf(uint8_t *buf, size_t *len, size_t cap, const uint8_t *src,
-                size_t n) {
+static void append_buf(uint8_t *buf, size_t *len, size_t cap, const uint8_t *src, size_t n) {
   if (*len >= cap || n == 0) {
     return;
   }
@@ -139,11 +138,11 @@ void UartTcp::dump_config() {
                   "  Role: %s\n"
                   "  Protocol: %s\n"
                   "  Listen: %u\n"
-                  "  UART baud: %" PRIu32 "\n"
+                  "  UART baud: %" PRIu32
+                  "\n"
                   "  Reconnect Interval: %" PRIu32 "ms",
-                  LOG_STR_LITERAL("server"),
-                  this->modbus_ ? LOG_STR_LITERAL("modbus") : LOG_STR_LITERAL("raw"), this->port_,
-                  this->parent_->get_baud_rate(), this->reconnect_interval_ms_);
+                  LOG_STR_LITERAL("server"), this->modbus_ ? LOG_STR_LITERAL("modbus") : LOG_STR_LITERAL("raw"),
+                  this->port_, this->parent_->get_baud_rate(), this->reconnect_interval_ms_);
     return;
   }
   ESP_LOGCONFIG(TAG,
@@ -151,7 +150,8 @@ void UartTcp::dump_config() {
                 "  Role: %s\n"
                 "  Protocol: %s\n"
                 "  Host: %s:%u\n"
-                "  UART baud: %" PRIu32 "\n"
+                "  UART baud: %" PRIu32
+                "\n"
                 "  Reconnect Interval: %" PRIu32 "ms",
                 LOG_STR_LITERAL("client"), this->modbus_ ? LOG_STR_LITERAL("modbus") : LOG_STR_LITERAL("raw"),
                 this->host_.c_str(), this->port_, this->parent_->get_baud_rate(), this->reconnect_interval_ms_);
@@ -225,11 +225,9 @@ void UartTcp::try_resolve_() {
     return;
   }
   struct sockaddr_storage literal;
-  if (socket::set_sockaddr(reinterpret_cast<struct sockaddr *>(&literal),
-                           sizeof(literal), this->host_.c_str(),
+  if (socket::set_sockaddr(reinterpret_cast<struct sockaddr *>(&literal), sizeof(literal), this->host_.c_str(),
                            this->port_) != 0) {
-    snprintf(this->resolved_ip_, sizeof(this->resolved_ip_), "%s",
-             this->host_.c_str());
+    snprintf(this->resolved_ip_, sizeof(this->resolved_ip_), "%s", this->host_.c_str());
     this->have_addr_.store(true);
     return;
   }
@@ -257,8 +255,7 @@ void UartTcp::try_resolve_() {
   hints.ai_family = AF_INET;
   hints.ai_socktype = SOCK_STREAM;
   struct addrinfo *res = nullptr;
-  if (getaddrinfo(this->host_.c_str(), nullptr, &hints, &res) == 0 &&
-      res != nullptr) {
+  if (getaddrinfo(this->host_.c_str(), nullptr, &hints, &res) == 0 && res != nullptr) {
     char buf[INET_ADDRSTRLEN];
     auto *in = reinterpret_cast<struct sockaddr_in *>(res->ai_addr);
     if (inet_ntop(AF_INET, &in->sin_addr, buf, sizeof(buf)) != nullptr) {
@@ -307,8 +304,7 @@ void UartTcp::try_connect_() {
   }
   struct sockaddr_storage dest;
   socklen_t dest_len =
-      socket::set_sockaddr(reinterpret_cast<struct sockaddr *>(&dest),
-                           sizeof(dest), this->resolved_ip_, this->port_);
+      socket::set_sockaddr(reinterpret_cast<struct sockaddr *>(&dest), sizeof(dest), this->resolved_ip_, this->port_);
   if (dest_len == 0) {
     this->note_attempt_();
     return;
@@ -319,8 +315,7 @@ void UartTcp::try_connect_() {
     return;
   }
   this->apply_socket_options_(this->sock_.get());
-  int rc = this->sock_->connect(reinterpret_cast<struct sockaddr *>(&dest),
-                                dest_len);
+  int rc = this->sock_->connect(reinterpret_cast<struct sockaddr *>(&dest), dest_len);
   if (rc == 0 || errno == EINPROGRESS) {
     this->connecting_ = rc != 0;
     this->set_link_up_(rc == 0);
@@ -343,11 +338,9 @@ void UartTcp::try_listen_() {
   this->listen_->setsockopt(SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
   this->listen_->setblocking(false);
   struct sockaddr_storage local;
-  socklen_t local_len = socket::set_sockaddr_any(
-      reinterpret_cast<struct sockaddr *>(&local), sizeof(local), this->port_);
-  if (local_len == 0 ||
-      this->listen_->bind(reinterpret_cast<struct sockaddr *>(&local),
-                          local_len) != 0 ||
+  socklen_t local_len =
+      socket::set_sockaddr_any(reinterpret_cast<struct sockaddr *>(&local), sizeof(local), this->port_);
+  if (local_len == 0 || this->listen_->bind(reinterpret_cast<struct sockaddr *>(&local), local_len) != 0 ||
       this->listen_->listen(1) != 0) {
     ESP_LOGW(TAG, "Listen on %u failed", this->port_);
     this->listen_.reset();
@@ -363,8 +356,7 @@ void UartTcp::accept_client_() {
   }
   struct sockaddr_storage peer;
   socklen_t peer_len = sizeof(peer);
-  auto client = this->listen_->accept(
-      reinterpret_cast<struct sockaddr *>(&peer), &peer_len);
+  auto client = this->listen_->accept(reinterpret_cast<struct sockaddr *>(&peer), &peer_len);
   if (client == nullptr) {
     return;
   }
@@ -416,8 +408,7 @@ void UartTcp::read_socket_() {
   this->rx_pending_ = static_cast<size_t>(count) == sizeof(tmp);
   if (count > 0) {
     this->note_io_();
-    append_buf(this->tcp_buf_, &this->tcp_len_, sizeof(this->tcp_buf_), tmp,
-               static_cast<size_t>(count));
+    append_buf(this->tcp_buf_, &this->tcp_len_, sizeof(this->tcp_buf_), tmp, static_cast<size_t>(count));
   }
 }
 
@@ -453,8 +444,7 @@ void UartTcp::pull_uart_() {
     if (!this->parent_->read_array(tmp, want)) {
       break;
     }
-    append_buf(this->uart_buf_, &this->uart_len_, sizeof(this->uart_buf_), tmp,
-               want);
+    append_buf(this->uart_buf_, &this->uart_len_, sizeof(this->uart_buf_), tmp, want);
     this->last_uart_us_ = micros();
   }
 }
@@ -473,8 +463,7 @@ uint32_t UartTcp::frame_gap_us_() const {
   if (this->parent_->get_parity() != uart::UART_CONFIG_PARITY_NONE) {
     bits++;
   }
-  return std::max<uint32_t>(
-      2000u, static_cast<uint32_t>(3.5f * bits * 1000000.0f / baud) + 1);
+  return std::max<uint32_t>(2000u, static_cast<uint32_t>(3.5f * bits * 1000000.0f / baud) + 1);
 }
 
 void UartTcp::pump_raw_() {
@@ -491,8 +480,7 @@ void UartTcp::pump_raw_() {
   }
 }
 
-bool UartTcp::take_mbap_(uint8_t *pdu, size_t *pdu_len, uint8_t *unit,
-                         uint16_t *txn) {
+bool UartTcp::take_mbap_(uint8_t *pdu, size_t *pdu_len, uint8_t *unit, uint16_t *txn) {
   if (this->tcp_len_ < 7) {
     return false;
   }
@@ -520,8 +508,7 @@ bool UartTcp::take_rtu_(uint8_t *pdu, size_t *pdu_len, uint8_t *unit) {
   if (micros() - this->last_uart_us_ < this->frame_gap_us_()) {
     return false;
   }
-  uint16_t got = this->uart_buf_[this->uart_len_ - 2] |
-                 (this->uart_buf_[this->uart_len_ - 1] << 8);
+  uint16_t got = this->uart_buf_[this->uart_len_ - 2] | (this->uart_buf_[this->uart_len_ - 1] << 8);
   uint16_t expect = crc16(this->uart_buf_, this->uart_len_ - 2);
   if (got != expect) {
     ESP_LOGW(TAG, "RTU CRC mismatch");
@@ -548,8 +535,7 @@ void UartTcp::write_rtu_(const uint8_t *pdu, size_t pdu_len, uint8_t unit) {
   this->parent_->flush();
 }
 
-void UartTcp::send_mbap_(uint16_t txn, uint8_t unit, const uint8_t *pdu,
-                         size_t pdu_len) {
+void UartTcp::send_mbap_(uint16_t txn, uint8_t unit, const uint8_t *pdu, size_t pdu_len) {
   uint8_t header[7];
   uint16_t length = pdu_len + 1;
   header[0] = txn >> 8;
@@ -590,13 +576,11 @@ void UartTcp::pump_modbus_() {
         this->send_mbap_(this->pending_txn_, unit, pdu, pdu_len);
         this->wait_uart_ = false;
       }
-    } else if (loop_time() - this->wait_started_ms_ >
-               this->response_timeout_ms_) {
+    } else if (loop_time() - this->wait_started_ms_ > this->response_timeout_ms_) {
       ESP_LOGW(TAG, "RTU response timeout");
       this->uart_len_ = 0;
       if (this->wait_uart_) {
-        this->send_gateway_fail_(this->pending_txn_, this->pending_unit_,
-                                 this->pending_function_);
+        this->send_gateway_fail_(this->pending_txn_, this->pending_unit_, this->pending_function_);
       }
       this->wait_uart_ = false;
       this->wait_local_ = false;
@@ -613,8 +597,7 @@ void UartTcp::pump_modbus_() {
         this->write_rtu_(pdu, pdu_len, unit);
       }
       this->wait_tcp_ = false;
-    } else if (loop_time() - this->wait_started_ms_ >
-               this->response_timeout_ms_) {
+    } else if (loop_time() - this->wait_started_ms_ > this->response_timeout_ms_) {
       ESP_LOGW(TAG, "TCP response timeout");
       this->tcp_len_ = 0;
       this->wait_tcp_ = false;
@@ -665,8 +648,7 @@ void UartTcp::write_array(const uint8_t *data, size_t len) {
   if (!this->server_ || !this->modbus_ || len == 0) {
     return;
   }
-  append_buf(this->local_tx_, &this->local_tx_len_, sizeof(this->local_tx_),
-             data, len);
+  append_buf(this->local_tx_, &this->local_tx_len_, sizeof(this->local_tx_), data, len);
   this->last_local_us_ = micros();
 }
 
@@ -724,16 +706,14 @@ void UartTcp::check_idle_() {
 
 void UartTcp::add_allowed(const char *host) {
   struct sockaddr_storage addr;
-  if (socket::set_sockaddr(reinterpret_cast<struct sockaddr *>(&addr),
-                           sizeof(addr), host, 0) == 0) {
+  if (socket::set_sockaddr(reinterpret_cast<struct sockaddr *>(&addr), sizeof(addr), host, 0) == 0) {
     ESP_LOGW(TAG, "Ignored allowed host %s", host);
     return;
   }
   if (addr.ss_family != AF_INET) {
     return;
   }
-  this->allowed_.push_back(
-      reinterpret_cast<struct sockaddr_in *>(&addr)->sin_addr.s_addr);
+  this->allowed_.push_back(reinterpret_cast<struct sockaddr_in *>(&addr)->sin_addr.s_addr);
 }
 
 bool UartTcp::peer_allowed_(const struct sockaddr *addr) {
@@ -743,8 +723,7 @@ bool UartTcp::peer_allowed_(const struct sockaddr *addr) {
   if (addr == nullptr || addr->sa_family != AF_INET) {
     return false;
   }
-  uint32_t ip =
-      reinterpret_cast<const struct sockaddr_in *>(addr)->sin_addr.s_addr;
+  uint32_t ip = reinterpret_cast<const struct sockaddr_in *>(addr)->sin_addr.s_addr;
   for (uint32_t allowed : this->allowed_) {
     if (allowed == ip) {
       return true;
@@ -774,12 +753,10 @@ void UartTcp::send_tap_(const uint8_t *data, size_t len) {
 }
 
 void UartTcp::try_listen_tap_() {
-  if (this->tap_port_ == 0 || this->listen_tap_ != nullptr ||
-      this->in_backoff_()) {
+  if (this->tap_port_ == 0 || this->listen_tap_ != nullptr || this->in_backoff_()) {
     return;
   }
-  this->listen_tap_ =
-      socket::socket_ip_loop_monitored(SOCK_STREAM, IPPROTO_TCP);
+  this->listen_tap_ = socket::socket_ip_loop_monitored(SOCK_STREAM, IPPROTO_TCP);
   if (this->listen_tap_ == nullptr) {
     return;
   }
@@ -788,11 +765,8 @@ void UartTcp::try_listen_tap_() {
   this->listen_tap_->setblocking(false);
   struct sockaddr_storage local;
   socklen_t local_len =
-      socket::set_sockaddr_any(reinterpret_cast<struct sockaddr *>(&local),
-                               sizeof(local), this->tap_port_);
-  if (local_len == 0 ||
-      this->listen_tap_->bind(reinterpret_cast<struct sockaddr *>(&local),
-                              local_len) != 0 ||
+      socket::set_sockaddr_any(reinterpret_cast<struct sockaddr *>(&local), sizeof(local), this->tap_port_);
+  if (local_len == 0 || this->listen_tap_->bind(reinterpret_cast<struct sockaddr *>(&local), local_len) != 0 ||
       this->listen_tap_->listen(2) != 0) {
     ESP_LOGW(TAG, "Listen on tap %u failed", this->tap_port_);
     this->listen_tap_.reset();
@@ -807,8 +781,7 @@ void UartTcp::accept_tap_() {
   }
   struct sockaddr_storage peer;
   socklen_t peer_len = sizeof(peer);
-  auto client = this->listen_tap_->accept(
-      reinterpret_cast<struct sockaddr *>(&peer), &peer_len);
+  auto client = this->listen_tap_->accept(reinterpret_cast<struct sockaddr *>(&peer), &peer_len);
   if (client == nullptr) {
     return;
   }
@@ -845,13 +818,11 @@ void UartTcp::close_taps_() {
 }
 
 bool UartTcp::local_frame_ready_() {
-  return this->local_tx_len_ >= 4 &&
-         micros() - this->last_local_us_ >= this->frame_gap_us_();
+  return this->local_tx_len_ >= 4 && micros() - this->last_local_us_ >= this->frame_gap_us_();
 }
 
 void UartTcp::start_local_() {
-  uint16_t got = this->local_tx_[this->local_tx_len_ - 2] |
-                 (this->local_tx_[this->local_tx_len_ - 1] << 8);
+  uint16_t got = this->local_tx_[this->local_tx_len_ - 2] | (this->local_tx_[this->local_tx_len_ - 1] << 8);
   uint16_t expect = crc16(this->local_tx_, this->local_tx_len_ - 2);
   if (got != expect) {
     ESP_LOGW(TAG, "Local RTU CRC mismatch");
@@ -907,5 +878,5 @@ void UartTcp::loop() {
   }
 }
 
-} // namespace uart_tcp
-} // namespace esphome
+}  // namespace uart_tcp
+}  // namespace esphome
