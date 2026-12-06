@@ -30,6 +30,7 @@ CONF_ADDRESS = "address"
 CONF_TIMEOUT = "timeout"
 CONF_DISCONNECTS = "disconnects"
 CONF_ALLOWED_HOSTS = "allowed_hosts"
+CONF_MAX_CLIENTS = "max_clients"
 
 
 def _validate(config: ConfigType) -> ConfigType:
@@ -41,11 +42,15 @@ def _validate(config: ConfigType) -> ConfigType:
         raise cv.Invalid(
             "allowed_hosts is only used when role is server", path=[CONF_ALLOWED_HOSTS]
         )
+    max_clients = config.get(CONF_MAX_CLIENTS, 1)
+    assert isinstance(max_clients, int)
+    if CONF_MAX_CLIENTS in config and (
+        config[CONF_ROLE] != "server" or config[CONF_PROTOCOL] != "modbus"
+    ):
+        raise cv.Invalid("max_clients requires a Modbus TCP server", path=[CONF_MAX_CLIENTS])
     if config[CONF_ROLE] == "server":
         socket.consume_sockets(1, "tcp_uart", socket.SocketType.TCP_LISTEN)(config)
-        socket.consume_sockets(1, "tcp_uart")(config)
-    else:
-        socket.consume_sockets(1, "tcp_uart")(config)
+    socket.consume_sockets(max_clients, "tcp_uart")(config)
     return config
 
 
@@ -65,6 +70,7 @@ ITEM_SCHEMA = cv.All(
                 CONF_RECONNECT_INTERVAL, default="5s"
             ): cv.positive_time_period_milliseconds,
             cv.Optional(CONF_TIMEOUT, default="0s"): cv.positive_time_period_milliseconds,
+            cv.Optional(CONF_MAX_CLIENTS): cv.int_range(min=1, max=16),
             cv.Optional(CONF_ALLOWED_HOSTS): cv.ensure_list(cv.string),
             cv.Optional(CONF_CONNECTED): binary_sensor.binary_sensor_schema(
                 device_class=DEVICE_CLASS_CONNECTIVITY,
@@ -94,6 +100,8 @@ async def to_code(config: dict[str, Any]) -> None:
     cg.add(var.set_server(config[CONF_ROLE] == "server"))
     cg.add(var.set_modbus(config[CONF_PROTOCOL] == "modbus"))
     cg.add(var.set_port(config[CONF_PORT]))
+    if CONF_MAX_CLIENTS in config:
+        cg.add(var.set_max_clients(config[CONF_MAX_CLIENTS]))
     cg.add(var.set_reconnect_interval(config[CONF_RECONNECT_INTERVAL]))
     cg.add(var.set_timeout(config[CONF_TIMEOUT]))
     if (host := config.get(CONF_HOST)) is not None:

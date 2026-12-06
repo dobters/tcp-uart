@@ -1,0 +1,32 @@
+esphome:
+  name: host-tcp-uart-multiple
+  min_version: 2026.10.0
+
+host:
+
+logger:
+
+external_components:
+  - source:
+      type: local
+      path: ../../../components
+
+tcp_uart:
+  - id: bridge
+    role: server
+    protocol: modbus
+    port: 44503
+    max_clients: 2
+
+modbus:
+  - id: test_bus
+    uart_id: bridge
+    role: server
+
+modbus_server:
+  - modbus_id: test_bus
+    address: 1
+    registers:
+      - address: 0
+        read_lambda: return 0;
+        write_lambda: return true;

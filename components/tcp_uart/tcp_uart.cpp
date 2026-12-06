@@ -109,6 +109,9 @@ void TcpUart::publish_peer_(const struct sockaddr *addr) {
 }
 
 void TcpUart::setup() {
+  if (this->max_clients_ > 1) {
+    this->peers_.resize(this->max_clients_);
+  }
   this->last_attempt_ms_ = loop_time() - this->reconnect_interval_ms_;
   this->publish_link_();
   if (this->drop_sensor_ != nullptr) {
@@ -122,9 +125,10 @@ void TcpUart::dump_config() {
                   "TCP UART:\n"
                   "  Role: %s\n"
                   "  Listen: %u\n"
+                  "  Max clients: %u\n"
                   "  Protocol: %s\n"
                   "  Reconnect Interval: %" PRIu32 "ms",
-                  LOG_STR_LITERAL("server"), this->port_,
+                  LOG_STR_LITERAL("server"), this->port_, this->max_clients_,
                   this->modbus_ ? LOG_STR_LITERAL("modbus") : LOG_STR_LITERAL("raw"), this->reconnect_interval_ms_);
     return;
   }
@@ -139,6 +143,7 @@ void TcpUart::dump_config() {
 }
 
 void TcpUart::on_shutdown() {
+  this->peers_.clear();
   this->close_sock_();
   this->close_listen_();
 }
@@ -320,7 +325,7 @@ void TcpUart::try_listen_() {
   socklen_t local_len =
       socket::set_sockaddr_any(reinterpret_cast<struct sockaddr *>(&local), sizeof(local), this->port_);
   if (local_len == 0 || this->listen_->bind(reinterpret_cast<struct sockaddr *>(&local), local_len) != 0 ||
-      this->listen_->listen(1) != 0) {
+      this->listen_->listen(this->max_clients_) != 0) {
     ESP_LOGW(TAG, "Listen on %u failed", this->port_);
     this->listen_.reset();
     this->note_attempt_();
@@ -344,10 +349,120 @@ void TcpUart::accept_client_() {
     return;
   }
   this->apply_socket_options_(client.get());
+  if (!this->peers_.empty()) {
+    for (auto &slot : this->peers_) {
+      if (slot.socket != nullptr) {
+        continue;
+      }
+      if (peer.ss_family == AF_INET) {
+        auto *in = reinterpret_cast<const struct sockaddr_in *>(&peer);
+        format_ipv4(in->sin_addr.s_addr, slot.ip, sizeof(slot.ip));
+      }
+      slot.last_io_ms = loop_time();
+      slot.socket = std::move(client);
+      this->update_server_link_();
+      ESP_LOGI(TAG, "Client connected");
+      return;
+    }
+    client->close();
+    return;
+  }
   this->sock_ = std::move(client);
   this->set_link_up_(true);
   this->publish_peer_(reinterpret_cast<struct sockaddr *>(&peer));
   ESP_LOGI(TAG, "Client connected");
+}
+
+void TcpUart::update_server_link_() {
+  for (const auto &peer : this->peers_) {
+    if (peer.socket != nullptr) {
+      this->set_link_up_(true);
+      this->publish_address_(peer.ip);
+      return;
+    }
+  }
+  this->set_link_up_(false);
+  this->clear_address_();
+}
+
+void TcpUart::close_peer_(size_t index) {
+  this->peers_[index] = ServerPeer{};
+  if (this->request_peer_ == index) {
+    // Keep the UART transaction reserved even if its TCP socket is gone.
+    this->request_peer_closed_ = true;
+  }
+  this->note_drop_();
+  this->update_server_link_();
+}
+
+void TcpUart::poll_server_peers_() {
+  const auto now = loop_time();
+  // ESPHome can defer a reply until the previous RTU frame would have finished transmitting.
+  // Allow a maximum-length frame plus the inter-frame gap even at low configured baud rates.
+  const uint32_t reply_timeout_ms = 1000 + 260 * 12 * 1000 / this->get_baud_rate();
+  if (this->response_pending_ && now - this->request_started_ms_ >= reply_timeout_ms) {
+    this->response_pending_ = false;
+    this->request_peer_ = NO_PEER;
+    this->rx_.clear();
+    this->tx_len_ = 0;
+  }
+
+  const auto count = this->peers_.size();
+  for (size_t offset = 0; offset < count; offset++) {
+    const size_t index = (this->next_peer_ + offset) % count;
+    auto &peer = this->peers_[index];
+    if (peer.socket == nullptr) {
+      continue;
+    }
+    if (this->timeout_ms_ != 0 && now - peer.last_io_ms >= this->timeout_ms_) {
+      this->close_peer_(index);
+      continue;
+    }
+    if (peer.input_len < sizeof(peer.input) && (peer.read_pending || peer.socket->ready())) {
+      const auto capacity = sizeof(peer.input) - peer.input_len;
+      const auto received = peer.socket->read(peer.input + peer.input_len, capacity);
+      if (received == 0 || (received < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
+        this->close_peer_(index);
+        continue;
+      }
+      peer.read_pending = received > 0;
+      if (received > 0) {
+        peer.input_len += static_cast<size_t>(received);
+        peer.last_io_ms = now;
+      }
+    }
+    if (!this->response_pending_ && this->rx_.empty()) {
+      this->extract_frames_(peer.input, peer.input_len);
+      if (this->response_pending_) {
+        this->request_peer_ = index;
+        this->request_peer_closed_ = false;
+        this->request_started_ms_ = now;
+        this->next_peer_ = (index + 1) % count;
+        break;
+      }
+    }
+  }
+}
+
+void TcpUart::send_peer_reply_(const uint8_t *data, size_t len) {
+  const auto index = this->request_peer_;
+  this->request_peer_ = NO_PEER;
+  this->response_pending_ = false;
+  if (this->request_peer_closed_) {
+    return;
+  }
+  auto &peer = this->peers_[index];
+  size_t written = 0;
+  while (written < len) {
+    const auto result = peer.socket->write(data + written, len - written);
+    if (result <= 0) {
+      // Closing prevents a partially written MBAP frame from corrupting the stream.
+      this->close_peer_(index);
+      return;
+    }
+    written += static_cast<size_t>(result);
+  }
+  peer.last_io_ms = loop_time();
 }
 
 void TcpUart::read_socket_() {
@@ -387,7 +502,7 @@ void TcpUart::read_socket_() {
   if (count > 0 && this->modbus_) {
     this->note_io_();
     append_buf(this->tcp_buf_, &this->tcp_len_, sizeof(this->tcp_buf_), tmp, static_cast<size_t>(count));
-    this->extract_frames_();
+    this->extract_frames_(this->tcp_buf_, this->tcp_len_);
     return;
   }
   for (ssize_t i = 0; i < count && this->rx_.size() < 1024; i++) {
@@ -482,6 +597,13 @@ void TcpUart::loop() {
     if (this->listen_ == nullptr && !this->in_backoff_()) {
       this->try_listen_();
     }
+    if (!this->peers_.empty()) {
+      this->poll_server_peers_();
+      if (this->listen_ != nullptr && this->listen_->ready()) {
+        this->accept_client_();
+      }
+      return;
+    }
     if (this->listen_ != nullptr && this->sock_ == nullptr && this->listen_->ready()) {
       this->accept_client_();
     }
@@ -511,28 +633,28 @@ static uint16_t crc16(const uint8_t *data, size_t len) {
   return crc;
 }
 
-void TcpUart::extract_frames_() {
-  while (this->tcp_len_ >= 7) {
+void TcpUart::extract_frames_(uint8_t *buffer, size_t &buffered) {
+  while (buffered >= 7) {
     if (this->server_ && this->response_pending_) {
       return;
     }
-    uint16_t txn = (this->tcp_buf_[0] << 8) | this->tcp_buf_[1];
-    uint16_t proto = (this->tcp_buf_[2] << 8) | this->tcp_buf_[3];
-    uint16_t length = (this->tcp_buf_[4] << 8) | this->tcp_buf_[5];
+    uint16_t txn = (buffer[0] << 8) | buffer[1];
+    uint16_t proto = (buffer[2] << 8) | buffer[3];
+    uint16_t length = (buffer[4] << 8) | buffer[5];
     if (proto != 0 || length < 2 || length > 254) {
-      consume_buf(this->tcp_buf_, &this->tcp_len_, 1);
+      consume_buf(buffer, &buffered, 1);
       continue;
     }
-    if (this->tcp_len_ < 6u + length) {
+    if (buffered < 6u + length) {
       return;
     }
     if (!this->server_ && txn != this->txn_) {
       ESP_LOGW(TAG, "Dropped transaction %u, expected %u", txn, this->txn_);
-      consume_buf(this->tcp_buf_, &this->tcp_len_, 6u + length);
+      consume_buf(buffer, &buffered, 6u + length);
       continue;
     }
-    uint8_t unit = this->tcp_buf_[6];
-    const uint8_t *pdu = this->tcp_buf_ + 7;
+    uint8_t unit = buffer[6];
+    const uint8_t *pdu = buffer + 7;
     size_t pdu_len = length - 1;
     uint8_t rtu[256];
     rtu[0] = unit;
@@ -546,9 +668,11 @@ void TcpUart::extract_frames_() {
     }
     if (this->server_) {
       this->last_request_txn_ = txn;
+      this->request_unit_ = unit;
+      this->request_function_ = pdu[0];
       this->response_pending_ = true;
     }
-    consume_buf(this->tcp_buf_, &this->tcp_len_, 6u + length);
+    consume_buf(buffer, &buffered, 6u + length);
   }
 }
 
@@ -560,6 +684,11 @@ void TcpUart::send_rtu_frame_() {
   const uint8_t *pdu = this->tx_ + 1;
   size_t pdu_len = this->tx_len_ - 3;
   uint8_t unit = this->tx_[0];
+  if (!this->peers_.empty() &&
+      (this->request_peer_ == NO_PEER || unit != this->request_unit_ || (pdu[0] & 0x7F) != this->request_function_)) {
+    this->tx_len_ = 0;
+    return;
+  }
   uint16_t txn = this->last_request_txn_;
   if (!this->server_) {
     this->txn_ = this->txn_ == 0xFFFF ? 1 : static_cast<uint16_t>(this->txn_ + 1);
@@ -575,7 +704,11 @@ void TcpUart::send_rtu_frame_() {
   frame[5] = length & 0xFF;
   frame[6] = unit;
   std::memcpy(frame + 7, pdu, pdu_len);
-  this->send_bytes_(frame, 7 + pdu_len);
+  if (!this->peers_.empty()) {
+    this->send_peer_reply_(frame, 7 + pdu_len);
+  } else {
+    this->send_bytes_(frame, 7 + pdu_len);
+  }
   this->tx_len_ = 0;
   this->response_pending_ = false;
 }
