@@ -28,6 +28,7 @@ namespace tcp_uart {
 class TcpUart : public uart::UARTComponent, public Component {
  public:
   void set_host(const char *host) { this->host_ = StringRef(host); }
+  void set_max_clients(uint8_t count) { this->max_clients_ = count; }
   void set_port(uint16_t port) { this->port_ = port; }
   void set_reconnect_interval(uint32_t ms) { this->reconnect_interval_ms_ = ms; }
   void set_timeout(uint32_t ms) { this->timeout_ms_ = ms; }
@@ -49,7 +50,7 @@ class TcpUart : public uart::UARTComponent, public Component {
   bool read_array(uint8_t *data, size_t len) override;
   size_t available() override;
   uart::UARTFlushResult flush() override;
-  bool is_connected() override { return this->sock_ != nullptr && this->connected_; }
+  bool is_connected() override { return this->connected_; }
 #if defined(USE_ESP8266) || defined(USE_ESP32)
   void load_settings(bool dump_config) override {}
 #endif
@@ -65,7 +66,11 @@ class TcpUart : public uart::UARTComponent, public Component {
   void try_listen_();
   void accept_client_();
   void read_socket_();
-  void extract_frames_();
+  void extract_frames_(uint8_t *buffer, size_t &length);
+  void poll_server_peers_();
+  void close_peer_(size_t index);
+  void update_server_link_();
+  void send_peer_reply_(const uint8_t *data, size_t len);
   void send_rtu_frame_();
   void push_rx_(uint8_t byte);
   void send_bytes_(const uint8_t *data, size_t len);
@@ -91,6 +96,25 @@ class TcpUart : public uart::UARTComponent, public Component {
 #if !defined(USE_HOST) && !defined(USE_ZEPHYR)
   static void dns_found_(const char *name, const ip_addr_t *addr, void *arg);
 #endif
+
+  struct ServerPeer {
+    std::unique_ptr<socket::Socket> socket;
+    uint32_t last_io_ms{0};
+    char ip[16]{};
+    uint8_t input[260]{};
+    size_t input_len{0};
+    bool read_pending{false};
+  };
+
+  static constexpr size_t NO_PEER = SIZE_MAX;
+  uint8_t max_clients_{1};
+  std::vector<ServerPeer> peers_;
+  size_t next_peer_{0};
+  size_t request_peer_{NO_PEER};
+  uint32_t request_started_ms_{0};
+  uint8_t request_unit_{0};
+  uint8_t request_function_{0};
+  bool request_peer_closed_{false};
 
   StringRef host_;
   uint16_t port_{0};

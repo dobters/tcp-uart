@@ -34,3 +34,13 @@ else
   cat /tmp/esphome-host.log >&2
   exit 1
 fi
+
+esphome compile tests/components/tcp_uart/test-multiple-clients.host.yaml
+bin="$root/tests/components/tcp_uart/.esphome/build/host-tcp-uart-multiple/.pioenvs/host-tcp-uart-multiple/program"
+"$bin" >/tmp/esphome-host-multiple.log 2>&1 &
+firmware=$!
+trap 'kill "$firmware" >/dev/null 2>&1 || true; wait "$firmware" 2>/dev/null || true' EXIT
+python3 "$root/tests/host_multiple_clients.py" || {
+  cat /tmp/esphome-host-multiple.log >&2
+  exit 1
+}
